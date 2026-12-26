@@ -1,0 +1,60 @@
+{
+  "schema": "toolcall-fidelity-run/1",
+  "tool": "toolcall-fidelity 0.1.0",
+  "created": "2026-12-06T15:22:49Z",
+  "prompt_set": {
+    "name": "toolcall-fidelity-v1",
+    "version": "1.0.0",
+    "sha256": "babc95191b38300eb228ac61c11251697acf66fcf6080f87e600f62909f68ffa",
+    "prompts": 86
+  },
+  "settings": {
+    "repeats": 3,
+    "max_requests": 1000,
+    "concurrency": 2,
+    "temperature": 0.0,
+    "seed": 1234,
+    "max_tokens": 1024,
+    "timeout_s": 180.0,
+    "max_consecutive_errors": 5,
+    "extra_body": {
+      "chat_template_kwargs": {
+        "enable_thinking": false,
+        "thinking": false
+      }
+    }
+  },
+  "builds": {
+    "A": {
+      "label": "build A",
+      "model": "build A",
+      "base_url": "https://redacted.invalid"
+    },
+    "B": {
+      "label": "build B",
+      "model": "build B",
+      "base_url": "https://redacted.invalid"
+    }
+  },
+  "comparison": {
+    "weights": {
+      "status": "differs",
+      "note": "one build is an edited variant of the same base weights"
+    },
+    "runtime": {
+      "status": "differs"
+    },
+    "quantization": {
+      "status": "differs"
+    },
+    "chat_template": {
+      "status": "differs",
+      "note": "no template file ships with the weights; each runtime applies its own"
+    },
+    "tool_parser": {
+      "status": "differs",
+      "note": "each runtime parses tool calls with its own parser"
+    }
+  },
+  "anonymized": true
+}

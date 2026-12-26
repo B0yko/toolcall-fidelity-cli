@@ -1,0 +1,46 @@
+toolcall-fidelity report
+========================
+prompt set  toolcall-fidelity-v1 1.0.0 (sha256 babc95191b38), 86 prompts x 3 repeats per build
+coverage    86 planned: 86 complete, 0 incomplete, 0 not attempted
+requests    516 attempted (516 ok, 0 uncertain)
+sessions    2: cap 1000, concurrency 2; cap 1000, concurrency 2
+
+Builds: A = build A, B = build B
+  weights        differs   one build is an edited variant of the same base weights
+  runtime        differs
+  quantization   differs
+  chat_template  differs   no template file ships with the weights; each runtime applies its own
+  tool_parser    differs   each runtime parses tool calls with its own parser
+Confound check: confounded (differs in weights, runtime, quantization, chat_template, tool_parser): pilot only, no headline
+
+Pilot (confounded, no headline): same modal outcome on 85/86 prompts with designated free-text fields masked (84/86 on exact arguments); paired gap CI -3.5 to +0.8 pp: no excess divergence detected, not equivalence.
+
+Compared 86 prompts
+  Agreement (pilot)          98.8%    85/86  95% CI [96.5, 100.0]   noise floor A 98.8%, B 98.8%
+  Exact-argument agreement   97.7%    84/86  free-text fields not masked (4 prompts have them)
+  Same unusable output           0  prompts, never counted as agreement
+  Pairwise agreement        cross 98.3%, within A 99.2%, within B 99.2%
+  Gap (cross - within)       -0.9 pts  95% CI [-3.5, +0.8]  -> no excess divergence detected (not equivalence)
+  Schema-valid              A 100.0%, B 100.0%   McNemar p=1.000 (A only 0, B only 0)
+  Matches expected call     A 98.8%, B 97.7%   B-A -1.2 pts [-3.5, +0.0], McNemar p=1.000
+
+Outcome kinds (modal per prompt)
+        calls     no_call leaked_call   malformed   truncated       empty
+A          78           8           0           0           0           0
+B          77           9           0           0           0           0
+
+Diverging prompts by failure class (1 of 86)
+  call_vs_no_call        1
+
+Agreement by category
+  array              8/8   100.0%
+  boolean            8/8   100.0%
+  enum               8/8   100.0%
+  int_vs_string     11/12   91.7%
+  multi_turn         4/4   100.0%
+  nested_object      8/8   100.0%
+  no_call            8/8   100.0%
+  number             6/6   100.0%
+  optional_fields    8/8   100.0%
+  parallel_calls     8/8   100.0%
+  tool_selection     8/8   100.0%

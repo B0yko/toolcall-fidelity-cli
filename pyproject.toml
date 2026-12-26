@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "toolcall-fidelity"
+version = "0.1.2"
+description = "Paired, reproducible diffs of tool calls between builds of one LLM."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Andrii Boiko" }]
+requires-python = ">=3.11"
+keywords = [
+    "tool-call-fidelity",
+    "tool-calling",
+    "function-calling",
+    "llm",
+    "local-llm",
+    "quantization",
+    "llm-evaluation",
+    "benchmark",
+    "vllm",
+    "llama-cpp",
+    "mlx",
+    "sglang",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+dependencies = ["jsonschema>=4.18"]
+
+[project.urls]
+Homepage = "https://github.com/B0yko/toolcall-fidelity-cli"
+Repository = "https://github.com/B0yko/toolcall-fidelity-cli"
+Documentation = "https://github.com/B0yko/toolcall-fidelity-cli/blob/main/docs/method.md"
+Changelog = "https://github.com/B0yko/toolcall-fidelity-cli/blob/main/CHANGELOG.md"
+Issues = "https://github.com/B0yko/toolcall-fidelity-cli/issues"
+
+[project.scripts]
+toolcall-fidelity = "toolcall_fidelity.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "types-jsonschema"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toolcall_fidelity"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "data", "scripts", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

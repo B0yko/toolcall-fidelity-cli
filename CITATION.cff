@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+message: "If you use this software or its data, please cite it using this metadata."
+type: software
+title: "toolcall-fidelity: paired, reproducible diffs of tool calls between builds of one LLM"
+abstract: >-
+  Tool-call fidelity is the share of paired prompts on which one build of an open-weights model
+  (another quantization, runtime, chat template or tool parser) makes the same tool call as another
+  (the builds' modal outcomes agree; unusable outputs never do).
+  toolcall-fidelity sends a frozen set of strict-schema tool-call prompts to two OpenAI-compatible
+  endpoints with repeats, measures within-build agreement as the noise floor, classifies every
+  divergence (type drift, key set, value, tool choice, call count, invalid output), and recomputes
+  every number offline from the raw responses. A confound check allows a headline only when the
+  builds differ in exactly one recorded factor.
+authors:
+  - family-names: "Boiko"
+    given-names: "Andrii"
+    website: "https://boiko.ai/"
+version: 0.1.2
+date-released: 2026-12-26
+repository-code: "https://github.com/B0yko/toolcall-fidelity-cli"
+url: "https://github.com/B0yko/toolcall-fidelity-cli"
+license: Apache-2.0
+keywords:
+  - tool-call fidelity
+  - tool calling
+  - function calling
+  - quantization
+  - local LLM
+  - LLM evaluation
+  - inference runtimes
+references:
+  - type: software
+    title: "tool-eval-bench"
+    authors:
+      - name: "SeraphimSerapis"
+    repository-code: "https://github.com/SeraphimSerapis/tool-eval-bench"
+    license: MIT
+  - type: article
+    title: "Beyond Benchmarks: Can Small Open-Weight Models Get Real Coding Work Done?"
+    authors:
+      - family-names: "Jain"
+        given-names: "Vaibhav"
+    identifiers:
+      - type: other
+        value: "arXiv:2610.34241"
+    url: "https://arxiv.org/abs/2610.34241"
+    year: 2026

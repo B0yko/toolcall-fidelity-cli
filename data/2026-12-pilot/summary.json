@@ -1,0 +1,227 @@
+{
+  "builds": {
+    "A": {
+      "label": "build A"
+    },
+    "B": {
+      "label": "build B"
+    }
+  },
+  "comparison": {
+    "chat_template": {
+      "note": "no template file ships with the weights; each runtime applies its own",
+      "status": "differs"
+    },
+    "quantization": {
+      "status": "differs"
+    },
+    "runtime": {
+      "status": "differs"
+    },
+    "tool_parser": {
+      "note": "each runtime parses tool calls with its own parser",
+      "status": "differs"
+    },
+    "weights": {
+      "note": "one build is an edited variant of the same base weights",
+      "status": "differs"
+    }
+  },
+  "confound": {
+    "coverage_complete": true,
+    "differing": [
+      "weights",
+      "runtime",
+      "quantization",
+      "chat_template",
+      "tool_parser"
+    ],
+    "headline_allowed": false,
+    "unknown": [],
+    "verdict": "confounded (differs in weights, runtime, quantization, chat_template, tool_parser): pilot only, no headline"
+  },
+  "coverage": {
+    "complete": 86,
+    "incomplete": 0,
+    "incomplete_ids": [],
+    "not_attempted": 0,
+    "not_attempted_ids": [],
+    "planned": 86
+  },
+  "diverging": [
+    {
+      "a": "calls:{\"arguments\":{\"check_in\":\"2027-02-10\",\"check_out\":\"2027-02-12\",\"city\":\"Calder Point\",\"guests\":11,\"room_type\":\"standard\",\"rooms\":3},\"name\":\"book_hotel\"}",
+      "ambiguous": false,
+      "b": "no_call",
+      "category": "int_vs_string",
+      "class": "call_vs_no_call",
+      "paths": [],
+      "prompt_id": "int_vs_string-006",
+      "same_invalid": false
+    }
+  ],
+  "metrics": {
+    "agreement": {
+      "ci": [
+        0.965116,
+        1.0
+      ],
+      "count": 85,
+      "exact_count": 84,
+      "exact_share": 0.976744,
+      "free_text_prompts": 4,
+      "same_invalid": 0,
+      "share": 0.988372
+    },
+    "by_category": {
+      "array": {
+        "agree": 8,
+        "n": 8
+      },
+      "boolean": {
+        "agree": 8,
+        "n": 8
+      },
+      "enum": {
+        "agree": 8,
+        "n": 8
+      },
+      "int_vs_string": {
+        "agree": 11,
+        "n": 12
+      },
+      "multi_turn": {
+        "agree": 4,
+        "n": 4
+      },
+      "nested_object": {
+        "agree": 8,
+        "n": 8
+      },
+      "no_call": {
+        "agree": 8,
+        "n": 8
+      },
+      "number": {
+        "agree": 6,
+        "n": 6
+      },
+      "optional_fields": {
+        "agree": 8,
+        "n": 8
+      },
+      "parallel_calls": {
+        "agree": 8,
+        "n": 8
+      },
+      "tool_selection": {
+        "agree": 8,
+        "n": 8
+      }
+    },
+    "complete": 86,
+    "failure_classes": {
+      "ambiguous_alignment": 0,
+      "call_count": 0,
+      "call_vs_no_call": 1,
+      "different_tool": 0,
+      "invalid_output": 0,
+      "key_set": 0,
+      "type_drift": 0,
+      "value": 0
+    },
+    "matches_expected": {
+      "A": 0.988372,
+      "B": 0.976744,
+      "b_minus_a": -0.011628,
+      "b_minus_a_ci": [
+        -0.034884,
+        0.0
+      ],
+      "mcnemar": {
+        "a_only": 1,
+        "b_only": 0,
+        "p": 1.0
+      }
+    },
+    "noise_floor": {
+      "A": 0.988372,
+      "B": 0.988372
+    },
+    "outcome_kinds": {
+      "A": {
+        "calls": 78,
+        "empty": 0,
+        "leaked_call": 0,
+        "malformed": 0,
+        "no_call": 8,
+        "truncated": 0
+      },
+      "B": {
+        "calls": 77,
+        "empty": 0,
+        "leaked_call": 0,
+        "malformed": 0,
+        "no_call": 9,
+        "truncated": 0
+      }
+    },
+    "pairwise": {
+      "beyond_noise": false,
+      "cross": 0.983204,
+      "gap": -0.009044,
+      "gap_ci": [
+        -0.034884,
+        0.007752
+      ],
+      "within_A": 0.992248,
+      "within_B": 0.992248
+    },
+    "prompts": 86,
+    "repeats": 3,
+    "schema_valid": {
+      "A": 1.0,
+      "B": 1.0,
+      "all_repeats": {
+        "A": 1.0,
+        "B": 1.0
+      },
+      "mcnemar": {
+        "a_only": 0,
+        "b_only": 0,
+        "p": 1.0
+      }
+    }
+  },
+  "prompt_set": {
+    "name": "toolcall-fidelity-v1",
+    "prompts": 86,
+    "sha256": "babc95191b38300eb228ac61c11251697acf66fcf6080f87e600f62909f68ffa",
+    "version": "1.0.0"
+  },
+  "requests": {
+    "attempts": 516,
+    "ok": 516,
+    "served_models": {
+      "A": [
+        "build A"
+      ],
+      "B": [
+        "build B"
+      ]
+    },
+    "sessions": [
+      {
+        "concurrency": 2,
+        "max_requests": 1000,
+        "session": 1
+      },
+      {
+        "concurrency": 2,
+        "max_requests": 1000,
+        "session": 2
+      }
+    ],
+    "uncertain": 0
+  }
+}

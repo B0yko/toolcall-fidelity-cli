@@ -1,0 +1,87 @@
+{
+  "schema": "toolcall-fidelity-run/1",
+  "tool": "toolcall-fidelity 0.1.0",
+  "created": "2026-12-06T15:22:49Z",
+  "prompt_set": {
+    "name": "toolcall-fidelity-v1",
+    "version": "1.0.0",
+    "sha256": "babc95191b38300eb228ac61c11251697acf66fcf6080f87e600f62909f68ffa",
+    "prompts": 86
+  },
+  "settings": {
+    "repeats": 3,
+    "max_requests": 1000,
+    "concurrency": 2,
+    "temperature": 0.0,
+    "seed": 1234,
+    "max_tokens": 1024,
+    "timeout_s": 180.0,
+    "max_consecutive_errors": 5,
+    "extra_body": {
+      "chat_template_kwargs": {
+        "enable_thinking": false,
+        "thinking": false
+      }
+    }
+  },
+  "builds": {
+    "A": {
+      "label": "build A",
+      "model": "build A",
+      "base_url": "https://redacted.invalid"
+    },
+    "B": {
+      "label": "build B",
+      "model": "build B",
+      "base_url": "https://redacted.invalid"
+    }
+  },
+  "comparison": {
+    "weights": {
+      "status": "differs",
+      "note": "one build is an edited variant of the same base weights"
+    },
+    "runtime": {
+      "status": "differs"
+    },
+    "quantization": {
+      "status": "differs"
+    },
+    "chat_template": {
+      "status": "differs",
+      "note": "no template file ships with the weights; each runtime applies its own"
+    },
+    "tool_parser": {
+      "status": "differs",
+      "note": "each runtime parses tool calls with its own parser"
+    }
+  },
+  "anonymized": true,
+  "planned": [
+    "enum-001",
+    "enum-002",
+    "enum-003",
+    "enum-004",
+    "enum-005",
+    "enum-006",
+    "enum-007",
+    "enum-008",
+    "int_vs_string-001",
+    "int_vs_string-002",
+    "int_vs_string-003",
+    "int_vs_string-004",
+    "int_vs_string-005",
+    "int_vs_string-006",
+    "int_vs_string-007",
+    "int_vs_string-008",
+    "int_vs_string-009",
+    "int_vs_string-010",
+    "int_vs_string-011",
+    "multi_turn-001"
+  ],
+  "fixture": {
+    "source": "data/2026-12-pilot",
+    "prompts": 20,
+    "rule": "diverging prompts first (max 10, one per class first), then prompts with within-build noise (max 5), then agreeing ones, in prompt order; scripts/make_fixture.py"
+  }
+}

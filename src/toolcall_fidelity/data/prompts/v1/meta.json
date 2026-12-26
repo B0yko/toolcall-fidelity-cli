@@ -1,0 +1,20 @@
+{
+  "name": "toolcall-fidelity-v1",
+  "version": "1.0.0",
+  "system_prompt": "You are a helpful assistant. When a request can be done with the provided tools, call them with arguments that follow their schemas exactly. If no tool fits, answer in plain text.",
+  "created": "2026-12-06",
+  "license": "Apache-2.0",
+  "categories": {
+    "enum": "Values phrased in natural language must map to the exact enum member.",
+    "int_vs_string": "Digit strings with leading zeros stay strings; counts given as words become integers.",
+    "boolean": "Flags phrased as on/off, negations or adjectives become JSON booleans.",
+    "number": "Decimals, negatives, separators and amounts in words become exact JSON numbers.",
+    "nested_object": "Arguments that must be built as objects two or three levels deep.",
+    "array": "Arrays of strings or objects with order and per-item values preserved.",
+    "optional_fields": "Optional fields appear only when the user asks for them.",
+    "parallel_calls": "Two independent calls are expected in a single assistant turn.",
+    "no_call": "Tools are offered but the right answer is plain text with no call.",
+    "tool_selection": "Similar tools are offered and only one fits the request.",
+    "multi_turn": "The next call depends on a previous tool result in the conversation."
+  }
+}

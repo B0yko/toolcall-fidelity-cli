@@ -1,0 +1,3 @@
+{"already_sent": 0, "concurrency": 2, "event": "start", "max_requests": 1000, "models": {"A": "build A", "B": "build B"}, "pending": 516, "t": "2026-12-06T15:22:49Z"}
+{"already_sent": 391, "concurrency": 2, "event": "start", "max_requests": 1000, "models": {"A": "build A", "B": "build B"}, "pending": 125, "t": "2026-12-06T15:58:22Z"}
+{"event": "stop", "reason": "done", "remaining": 0, "sent": 125, "t": "2026-12-06T16:08:02Z", "total": 516}
