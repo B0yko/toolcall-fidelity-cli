@@ -29,11 +29,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
@@ -213,7 +215,50 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
         return []
     # str.splitlines() also splits U+0085, U+2028 and U+2029 inside valid JSON strings.
     with path.open(encoding="utf-8") as lines:
-        return [read_record(line) for line in lines if line.strip()]
+        rows = []
+        for number, line in enumerate(lines, 1):
+            if line.strip():
+                try:
+                    rows.append(read_record(line))
+                except StrictJSONError as err:
+                    raise StrictJSONError(f"{path.name}:{number}: {err}") from err
+        return rows
+
+
+def validate_journal(
+    attempts: list[dict[str, Any]],
+    records: list[dict[str, Any]],
+    planned: set[str],
+    repeats: int,
+) -> None:
+    """Reservations are sequential. Replies can arrive out of order or not at all."""
+    for number, attempt in enumerate(attempts, 1):
+        pid, rep = attempt.get("prompt_id"), attempt.get("rep")
+        if (
+            type(attempt.get("attempt")) is not int
+            or attempt["attempt"] != number
+            or not isinstance(pid, str)
+            or pid not in planned
+            or attempt.get("build") not in ("A", "B")
+            or type(rep) is not int
+            or not 1 <= rep <= repeats
+        ):
+            raise RunError(f"attempts.jsonl:{number}: invalid or out-of-plan reservation")
+    seen: set[int] = set()
+    for number, record in enumerate(records, 1):
+        index = record.get("attempt")
+        if (
+            type(index) is not int
+            or not 1 <= index <= len(attempts)
+            or index in seen
+            or type(record.get("rep")) is not int
+            or any(
+                record.get(k) != attempts[index - 1].get(k)
+                for k in ("prompt_id", "build", "rep", "session")
+            )
+        ):
+            raise RunError(f"responses.jsonl:{number}: duplicate or unmatched attempt")
+        seen.add(index)
 
 
 def _append(fh: IO[str], line: str, guard: SecretGuard, durable: bool = False) -> None:
@@ -412,6 +457,12 @@ def run(
         raise RunError("repeats must be at least 1")
     if settings.max_requests < 1:
         raise RunError("max_requests must be at least 1")
+    if settings.max_tokens < 1 or settings.max_consecutive_errors < 1:
+        raise RunError("max_tokens and max_consecutive_errors must be at least 1")
+    if not math.isfinite(settings.timeout_s) or settings.timeout_s <= 0:
+        raise RunError("timeout must be positive and finite")
+    if not math.isfinite(settings.temperature):
+        raise RunError("temperature must be finite")
     if set(builds) != {"A", "B"}:
         raise RunError("need exactly builds A and B")
     _check_extra_body(settings.extra_body)  # before creating files, reserving or dispatching a job
@@ -431,6 +482,8 @@ def run(
             keys[bkey] = None
     guard = SecretGuard(k for k in keys.values() if k)
     pset = _subset(pset, prompt_ids)
+    if not pset.prompts:
+        raise RunError("no prompts selected")
     planned = [p.id for p in pset.prompts]
     setup = setup_for(pset, planned, builds, settings, compare, notes)
     try:
@@ -440,7 +493,32 @@ def run(
             "a configured API key appears in the run setup (URL, card, extra body)"
         ) from err
 
+    for key, build in builds.items():
+        try:
+            url = urllib.parse.urlsplit(build.base_url)
+            valid = (
+                url.scheme in ("http", "https")
+                and url.hostname
+                and url.port != 0
+                and url.username is None
+                and not url.query
+                and not url.fragment
+                and not any(c.isspace() for c in build.base_url)
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise RunError(
+                f"build {key}: expected HTTP(S) URL without credentials, query or fragment"
+            )
+        if not build.model.strip():
+            raise RunError(f"build {key}: empty model name")
+
     out_dir.mkdir(parents=True, exist_ok=True)
+    for name in (".lock", "manifest.json", "responses.jsonl", "attempts.jsonl", "runlog.jsonl"):
+        path = out_dir / name
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise RunError(f"{name}: expected a regular run file, not a link or directory")
     with directory_lock(out_dir):
         return _run_locked(
             pset, builds, out_dir, settings, setup, keys, guard, transport, clock, log
@@ -473,6 +551,8 @@ def _run_locked(
             raise RunError(
                 f"{out_dir} holds a run of schema {old.get('schema')!r}; start a new one"
             )
+        if not isinstance(old.get("setup"), dict):
+            raise RunError("invalid manifest setup")
         if old.get("fingerprint") != fingerprint(old.get("setup", {})):
             raise RunError(f"{out_dir}: stored setup does not match its fingerprint")
         if old["fingerprint"] != fingerprint(setup):
@@ -495,6 +575,17 @@ def _run_locked(
 
     attempts = read_jsonl(attempts_path)
     records = read_jsonl(responses_path)
+    validate_journal(attempts, records, set(setup["planned"]), settings.repeats)
+    # A missing trailing newline is valid JSONL to read, but appending would
+    # concatenate the next reservation/response with the final object.
+    for path in (attempts_path, responses_path, runlog_path):
+        if path.exists() and path.stat().st_size:
+            with path.open("rb") as stream:
+                stream.seek(-1, os.SEEK_END)
+                if stream.read(1) != b"\n":
+                    raise RunError(
+                        f"{path.name}: missing final newline; check for a truncated write"
+                    )
     done = {(r["prompt_id"], r["build"], r["rep"]) for r in records if record_ok(r)}
     answered = {r.get("attempt") for r in records}
     uncertain = sum(1 for a in attempts if a["attempt"] not in answered)

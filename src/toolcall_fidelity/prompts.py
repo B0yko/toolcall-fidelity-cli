@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, SchemaError
+from referencing.exceptions import Unresolvable
+
+from .normalize import StrictJSONError, strict_loads
 
 PROMPT_FILES = ("meta.json", "toolbox.json", "prompts.jsonl")
 DEFAULT_SET = "v1"
@@ -74,20 +76,129 @@ def set_sha256(directory: Path) -> str:
     return digest.hexdigest()
 
 
+_TEXT = {"type": "string", "pattern": r"\S"}
+_NAMES = {"type": "array", "items": _TEXT, "uniqueItems": True}
+_META = Draft202012Validator(
+    {
+        "type": "object",
+        "required": ["name", "version", "system_prompt"],
+        "properties": {
+            "name": _TEXT,
+            "version": _TEXT,
+            "system_prompt": {"type": "string"},
+            "categories": {"type": "object", "additionalProperties": {"type": "string"}},
+        },
+    }
+)
+_TOOLBOX = Draft202012Validator(
+    {
+        "type": "object",
+        "required": ["tools"],
+        "properties": {
+            "tools": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["function", "type"],
+                    "properties": {
+                        "type": {"const": "function"},
+                        "function": {
+                            "type": "object",
+                            "required": ["name", "parameters"],
+                            "properties": {"name": _TEXT, "parameters": {"type": "object"}},
+                        },
+                    },
+                },
+            }
+        },
+    }
+)
+_PROMPT = Draft202012Validator(
+    {
+        "type": "object",
+        "required": ["id", "category", "tools", "messages"],
+        "properties": {
+            "id": _TEXT,
+            "category": _TEXT,
+            "tools": {**_NAMES, "minItems": 1},
+            "probe": {"type": "string"},
+            "messages": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["role"],
+                    "properties": {"role": {"enum": ["user", "assistant", "tool"]}},
+                },
+            },
+            "expect": {
+                "type": "object",
+                "properties": {
+                    "loose_keys": _NAMES,
+                    "calls": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["name", "arguments"],
+                            "properties": {"name": _TEXT, "arguments": {"type": "object"}},
+                        },
+                    },
+                },
+            },
+        },
+    }
+)
+
+
+def _object(text: str, where: str, validator: Draft202012Validator) -> dict[str, Any]:
+    try:
+        data = strict_loads(text, replay=True)
+    except StrictJSONError as err:
+        raise PromptSetError(f"{where}: {err}") from err
+    error = next(validator.iter_errors(data), None)
+    if error is not None:
+        field = "/".join(map(str, error.absolute_path)) or "(root)"
+        raise PromptSetError(f"{where}: {field} failed {error.validator} validation")
+    assert isinstance(data, dict)
+    return data
+
+
+def _check_references(value: Any) -> None:
+    # Network and file references would make the frozen set depend on external state.
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if (
+                key in {"$ref", "$dynamicRef"}
+                and isinstance(child, str)
+                and not child.startswith("#")
+            ):
+                raise PromptSetError("toolbox.json: external schema references are not supported")
+            _check_references(child)
+    elif isinstance(value, list):
+        for child in value:
+            _check_references(child)
+
+
 def load(directory: Path | None = None) -> PromptSet:
     """Load and validate a prompt set directory (default: the built-in v1)."""
     directory = directory or builtin_dir()
     for fname in PROMPT_FILES:
         if not (directory / fname).is_file():
             raise PromptSetError(f"{directory}: missing {fname}")
-    meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
-    toolbox = json.loads((directory / "toolbox.json").read_text(encoding="utf-8"))
+    meta = _object((directory / "meta.json").read_text("utf-8"), "meta.json", _META)
+    toolbox = _object((directory / "toolbox.json").read_text("utf-8"), "toolbox.json", _TOOLBOX)
     tools: dict[str, dict[str, Any]] = {}
     for tool in toolbox["tools"]:
         name = tool["function"]["name"]
         if name in tools:
             raise PromptSetError(f"duplicate tool {name!r}")
-        Draft202012Validator.check_schema(tool["function"]["parameters"])
+        parameters = tool["function"]["parameters"]
+        _check_references(parameters)
+        try:
+            Draft202012Validator.check_schema(parameters)
+        except (SchemaError, RecursionError) as err:
+            raise PromptSetError(f"toolbox.json: invalid parameter schema for {name!r}") from err
         tools[name] = tool
     prompts: list[Prompt] = []
     seen: set[str] = set()
@@ -95,7 +206,7 @@ def load(directory: Path | None = None) -> PromptSet:
     for lineno, line in enumerate(lines, 1):
         if not line.strip():
             continue
-        raw = json.loads(line)
+        raw = _object(line, f"prompts.jsonl:{lineno}", _PROMPT)
         pid = raw["id"]
         if pid in seen:
             raise PromptSetError(f"prompts.jsonl:{lineno}: duplicate id {pid!r}")
@@ -115,6 +226,8 @@ def load(directory: Path | None = None) -> PromptSet:
                 probe=raw.get("probe", ""),
             )
         )
+    if not prompts:
+        raise PromptSetError("prompts.jsonl: no prompts found")
     pset = PromptSet(
         name=meta["name"],
         version=meta["version"],
@@ -143,8 +256,13 @@ def validate(pset: PromptSet) -> list[str]:
                 continue
             schema = pset.tool_schema(name) or {}
             validator = Draft202012Validator(schema, format_checker=FormatChecker())
-            for err in validator.iter_errors(call["arguments"]):
-                problems.append(f"{prompt.id}: expected {name} arguments invalid: {err.message}")
+            try:
+                for err in validator.iter_errors(call["arguments"]):
+                    problems.append(
+                        f"{prompt.id}: expected {name} arguments invalid: {err.message}"
+                    )
+            except (Unresolvable, RecursionError) as err:
+                raise PromptSetError(f"{prompt.id}: invalid schema reference for {name}") from err
     return problems
 
 

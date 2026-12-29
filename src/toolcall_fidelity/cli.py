@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import signal
 import sys
+import tempfile
+from collections import Counter
 from collections.abc import Sequence
+from dataclasses import asdict
 from importlib import resources
 from pathlib import Path
 
@@ -25,7 +29,10 @@ def _kv(items: Sequence[str] | None) -> dict[str, str]:
         if "=" not in item:
             raise SystemExit(f"expected key=value, got {item!r}")
         k, v = item.split("=", 1)
-        out[k.strip()] = v.strip()
+        k = k.strip()
+        if not k or k in out:
+            raise SystemExit("expected non-empty, unique keys")
+        out[k] = v.strip()
     return out
 
 
@@ -59,6 +66,13 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _replace(path: Path, text: str) -> None:
+    with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+        tmp = Path(stage) / path.name
+        tmp.write_bytes(text.encode("utf-8"))
+        tmp.replace(path)
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir)
     pset = _load_set(args.prompts)
@@ -75,14 +89,20 @@ def cmd_report(args: argparse.Namespace) -> int:
             if not (run_dir / name).is_file()
             or (run_dir / name).read_bytes() != content.encode("utf-8")
         ]
+        if args.json:
+            print(json.dumps({"current": not stale, "stale": stale}))
+            return int(bool(stale))
         if stale:
             print(f"out of date in {run_dir}: {', '.join(stale)}", file=sys.stderr)
             return 1
         print(f"{run_dir}: report.txt and summary.json reproduce byte for byte")
         return 0
     if args.write:
-        (run_dir / "report.txt").write_bytes(text.encode("utf-8"))
-        (run_dir / "summary.json").write_bytes(js.encode("utf-8"))
+        files = {run_dir / "report.txt": text, run_dir / "summary.json": js}
+        if any(path.is_symlink() or (path.exists() and not path.is_file()) for path in files):
+            raise SystemExit("report output must be a regular file, not a symlink or directory")
+        for path, content in files.items():
+            _replace(path, content)
     if args.claim:
         print(render.claim(summary))
     else:
@@ -130,7 +150,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             raise SystemExit("--only requires a comma-separated list of non-empty prompt ids")
     # SIGTERM (a watchdog, a scheduler) stops the run like Ctrl-C: in-flight requests finish and
     # the run log records the stop, so the run resumes cleanly.
-    signal.signal(signal.SIGTERM, _raise_interrupt)
+    previous = signal.signal(signal.SIGTERM, _raise_interrupt)
     try:
         result = runner.run(
             pset,
@@ -144,6 +164,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
     except (runner.RunError, card.CardError, StrictJSONError) as err:
         raise SystemExit(str(err)) from err
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    if args.json:
+        print(json.dumps(asdict(result), sort_keys=True))
+        return 0 if result.remaining == 0 else 2
     print(
         f"sent {result.sent} requests this session, {result.total_requests} attempted in the run "
         f"(cap {settings.max_requests}); {result.remaining} jobs remaining; "
@@ -159,6 +184,26 @@ def _raise_interrupt(_signum: int, _frame: object) -> None:
 
 def cmd_prompts(args: argparse.Namespace) -> int:
     pset = _load_set(args.prompts)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "name": pset.name,
+                    "version": pset.version,
+                    "sha256": pset.sha256,
+                    "prompts": len(pset.prompts),
+                    "tools": len(pset.tools),
+                    "categories": Counter(p.category for p in pset.prompts),
+                    **(
+                        {"items": [{"id": p.id, "probe": p.probe} for p in pset.prompts]}
+                        if args.list
+                        else {}
+                    ),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
     for line in prompts.summary_lines(pset):
         print(line)
     if args.list:
@@ -185,6 +230,9 @@ def cmd_anonymize(args: argparse.Namespace) -> int:
         StrictJSONError,
     ) as err:
         raise SystemExit(str(err)) from err
+    if args.json:
+        print(json.dumps(stats, sort_keys=True))
+        return 0
     print(
         f"wrote {args.out_dir}: {render.plural(stats['records'], 'record')}; "
         f"{render.plural(stats['identifying_strings_checked'], 'identifying string')} absent; "
@@ -210,10 +258,12 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("run_dir")
     r.add_argument("--prompts", help="prompt set directory (default: built-in v1)")
     r.add_argument("--title", default=None)
-    r.add_argument("--json", action="store_true", help="print summary JSON instead of text")
-    r.add_argument("--claim", action="store_true", help="print only the one-sentence result")
-    r.add_argument("--write", action="store_true", help="write report.txt and summary.json")
-    r.add_argument(
+    output = r.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="print summary or check result as JSON")
+    output.add_argument("--claim", action="store_true", help="print only the one-sentence result")
+    mode = r.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="write report.txt and summary.json")
+    mode.add_argument(
         "--check",
         action="store_true",
         help="exit 1 unless report.txt and summary.json reproduce byte for byte",
@@ -256,11 +306,13 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--timeout", type=float, default=180.0)
     u.add_argument("--extra-body", help="extra JSON fields for both builds, no core overrides")
     u.add_argument("--quiet", action="store_true")
+    u.add_argument("--json", action="store_true", help="print session counters as JSON")
     u.set_defaults(func=cmd_run)
 
     s = sub.add_parser("prompts", help="show the frozen prompt set")
     s.add_argument("--prompts", help="prompt set directory (default: built-in v1)")
     s.add_argument("--list", action="store_true")
+    s.add_argument("--json", action="store_true", help="print counts and set digest as JSON")
     s.set_defaults(func=cmd_prompts)
 
     a = sub.add_parser(
@@ -281,14 +333,18 @@ def build_parser() -> argparse.ArgumentParser:
         "chat_template, tool_parser); wins over what the cards imply",
     )
     a.add_argument("--note", nargs="*", metavar="DIM=TEXT", help="a note per dimension")
+    a.add_argument("--json", action="store_true", help="print export counts as JSON")
     a.set_defaults(func=cmd_anonymize)
     return p
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    code: int = args.func(args)
-    return code
+    try:
+        code: int = args.func(args)
+        return code
+    except (OSError, UnicodeError) as err:
+        raise SystemExit(f"{args.command}: {err}") from err
 
 
 if __name__ == "__main__":

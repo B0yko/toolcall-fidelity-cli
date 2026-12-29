@@ -154,17 +154,17 @@ def anonymize(
     manifest = read_record((src / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("schema") not in (RUN_SCHEMA, *LEGACY_SCHEMAS):
         raise AnonymizeError(f"unsupported run schema {manifest.get('schema')!r}")
+    try:
+        before = analysis.load_run(src, pset)
+    except analysis.AnalysisError as err:
+        raise AnonymizeError(f"cannot verify measured payload: {err}") from err
+
     setup = manifest.get("setup", manifest)
     records = read_jsonl(src / "responses.jsonl")
     comparison = apply_overrides(comparison_of(setup), compare, notes)
     secrets = (_identifying(manifest, records) - set(labels)) | {s for s in scrub if s}
     guard = SecretGuard(secrets)
     label_of = dict(zip(("A", "B"), labels, strict=True))
-    try:
-        before = analysis.load_run(src, pset)
-    except analysis.AnalysisError as err:
-        raise AnonymizeError(f"cannot verify measured payload: {err}") from err
-
     settings = {
         k: setup["settings"][k]
         for k in ("repeats", "temperature", "seed", "max_tokens", "extra_body")

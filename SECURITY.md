@@ -14,9 +14,13 @@ Only the latest version is supported with security fixes.
 ## Scope
 
 - `demo`, `report`, `prompts` and `anonymize` read local files only and make no network calls.
+- Custom prompt sets are trusted local inputs. They must use unique JSON keys and
+  self-contained tool schemas. Review prompts, descriptions and expected calls before use.
+  A matching digest does not authenticate the author.
 - `run` sends the prompt set to the two endpoints you name and nowhere else. It follows no HTTP
   redirect (a 3xx is recorded as `redirect_not_followed`) and uses no proxy from the environment,
   so the `Authorization` header never leaves the configured origin.
+- Use HTTPS outside loopback. URLs with credentials, query strings or fragments are rejected.
 - API keys are read from the environment variable you name (`--key-env-a`, `--key-env-b`); keys
   shorter than 8 characters are refused. Before any line is written to the run directory or the
   console, it is checked for each key, raw and JSON-escaped. A response body, kept header, error

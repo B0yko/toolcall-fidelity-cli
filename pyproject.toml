@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [project]
@@ -39,7 +39,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
-dependencies = ["jsonschema>=4.18"]
+dependencies = ["jsonschema>=4.18", "referencing>=0.28.4"]
 
 [project.urls]
 Homepage = "https://github.com/B0yko/toolcall-fidelity-cli"
@@ -58,7 +58,7 @@ dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "types-jsonschema"]
 packages = ["src/toolcall_fidelity"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "data", "scripts", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff"]
+include = ["src", "tests", "docs", "data", "scripts", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff", "SECURITY.md", "CONTRIBUTING.md", "uv.lock"]
 
 [tool.ruff]
 line-length = 100

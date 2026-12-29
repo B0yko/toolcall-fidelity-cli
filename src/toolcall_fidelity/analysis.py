@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import diff, normalize, stats
-from .card import CardError, comparison_of, confound_check, validate
+from .card import comparison_of, confound_check, validate
 from .normalize import Outcome, same_call
 from .prompts import Prompt, PromptSet
 from .prompts import load as load_prompts
@@ -45,6 +45,7 @@ from .runner import (
     read_jsonl,
     read_record,
     record_ok,
+    validate_journal,
 )
 
 
@@ -217,6 +218,8 @@ def _pick_records(records: list[dict[str, Any]]) -> dict[tuple[str, str, int], d
 def _setup(manifest: dict[str, Any], run_dir: Path) -> dict[str, Any]:
     schema = manifest.get("schema")
     if schema == RUN_SCHEMA:
+        if not isinstance(manifest.get("setup"), dict):
+            raise AnalysisError(f"{run_dir}: invalid manifest setup")
         setup: dict[str, Any] = manifest["setup"]
         # Early schema-2 exports omitted a fingerprint. Raw runs have always required it.
         legacy_export = manifest.get("anonymized") and "fingerprint" not in manifest
@@ -231,13 +234,22 @@ def _setup(manifest: dict[str, Any], run_dir: Path) -> dict[str, Any]:
 def _planned(setup: dict[str, Any], pset: PromptSet, records: list[dict[str, Any]]) -> list[str]:
     ids = [p.id for p in pset.prompts]
     if "planned" in setup:
-        unknown = set(setup["planned"]) - set(ids)
+        selected = setup["planned"]
+        if (
+            not isinstance(selected, list)
+            or not selected
+            or not all(isinstance(p, str) for p in selected)
+            or len(set(selected)) != len(selected)
+        ):
+            raise AnalysisError("expected a non-empty, unique list of planned prompt IDs")
+        unknown = set(selected) - set(ids)
         if unknown:
             raise AnalysisError(f"planned prompts not in the prompt set: {sorted(unknown)[:5]}")
-        return [i for i in ids if i in set(setup["planned"])]
+        chosen = set(selected)
+        return [i for i in ids if i in chosen]
     if setup["prompt_set"].get("prompts") == len(ids):
         return ids
-    seen = {r["prompt_id"] for r in records}  # legacy subset run: only what was recorded
+    seen = {r["prompt_id"] for r in records if isinstance(r.get("prompt_id"), str)}
     return [i for i in ids if i in seen]
 
 
@@ -266,6 +278,12 @@ def _check_requests(
             or not 1 <= rep <= settings.repeats
         ):
             raise AnalysisError(f"response record {i}: request outside the run plan")
+        if (
+            not isinstance(record.get("headers", {}), dict)
+            or not isinstance(record.get("attempt"), (int, type(None)))
+            or (record.get("error") is not None and not isinstance(record["error"], str))
+        ):
+            raise AnalysisError(f"response record {i}: invalid metadata")
         if not record_ok(record):  # a failed attempt can be a redacted stub
             continue
         if (pid, key) not in expected:
@@ -292,7 +310,9 @@ def _sessions(run_dir: Path, setup: dict[str, Any]) -> list[dict[str, Any]]:
         ]
     s = setup.get("settings", {})
     if "max_requests" in s:
-        return [{"session": 1, "max_requests": s["max_requests"], "concurrency": s["concurrency"]}]
+        return [
+            {"session": 1, "max_requests": s["max_requests"], "concurrency": s.get("concurrency")}
+        ]
     return []
 
 
@@ -302,6 +322,21 @@ def load_run(run_dir: Path, pset: PromptSet | None = None) -> Summary:
         raise AnalysisError(f"{run_dir}: no manifest.json (not a run directory)")
     manifest = read_record(manifest_path.read_text(encoding="utf-8"))
     setup = _setup(manifest, run_dir)
+    settings = setup.get("settings")
+    builds = setup.get("builds")
+    info = setup.get("prompt_set")
+    if (
+        not isinstance(settings, dict)
+        or type(settings.get("repeats")) is not int
+        or settings["repeats"] < 1
+        or not isinstance(settings.get("extra_body", {}), dict)
+        or not isinstance(info, dict)
+        or not isinstance(info.get("sha256"), str)
+        or not isinstance(builds, dict)
+        or builds.keys() != {"A", "B"}
+        or not all(isinstance(b, dict) and isinstance(b.get("label"), str) for b in builds.values())
+    ):
+        raise AnalysisError(f"{run_dir}: invalid run settings, prompt set or builds")
     pset = pset or load_prompts()
     if pset.sha256 != setup["prompt_set"]["sha256"]:
         raise AnalysisError(
@@ -315,6 +350,11 @@ def load_run(run_dir: Path, pset: PromptSet | None = None) -> Summary:
     repeats = int(setup["settings"]["repeats"])
     planned = _planned(setup, pset, records)
     _check_requests(records, setup, pset, planned)
+    if attempts or (manifest["schema"] == RUN_SCHEMA and not manifest.get("anonymized")):
+        try:
+            validate_journal(attempts, records, set(planned), repeats)
+        except RunError as err:
+            raise AnalysisError(str(err)) from err
     picked = _pick_records(records)
     attempted_ids = {r["prompt_id"] for r in records} | {a["prompt_id"] for a in attempts}
     by_id = pset.by_id()
@@ -353,7 +393,7 @@ def load_run(run_dir: Path, pset: PromptSet | None = None) -> Summary:
     try:
         comparison = comparison_of(setup)
         validate(comparison)
-    except CardError as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise AnalysisError(f"{run_dir}: build comparison: {err}") from err
     confound = confound_check(comparison)
     confound["coverage_complete"] = complete == len(results) and len(results) > 0

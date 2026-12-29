@@ -94,6 +94,21 @@ cd toolcall-fidelity
 uv run toolcall-fidelity --help
 ```
 
+## Check a run offline
+
+From the checkout, these commands read the frozen prompts and the recorded pilot. They do
+not contact a model server.
+
+```bash
+uv sync --locked
+uv run --offline toolcall-fidelity prompts --list --json
+uv run --offline toolcall-fidelity report data/2026-12-pilot --check --json
+```
+
+The check prints `{"current": true, "stale": []}` if the committed files match. A stale
+report names the files and exits nonzero. A match means the arithmetic reproduces; it says
+nothing about which build setting caused a difference.
+
 ## Usage
 
 Compare two builds you serve yourself, behind any OpenAI-compatible endpoint (llama.cpp
@@ -114,9 +129,14 @@ uv run toolcall-fidelity report runs/q8-vs-q4
   but not a different setup. See [request defaults and limits](docs/method.md#the-request).
   If a server needs a key, pass its environment variable name with `--key-env-a` or
   `--key-env-b`. The runner follows no redirects and uses no proxies.
+  `--json` prints `sent`, `total_requests`, `remaining` and `stop_reason` on stdout.
+  Progress goes to stderr. A session with jobs left exits nonzero.
 - `report` checks the recorded requests against the setup and recomputes the scores from the
   responses. `--write` saves `report.txt` and `summary.json`, `--check` verifies both byte for
-  byte, and `--json` prints the summary.
+  byte, and `--json` prints the summary unless paired with `--check`. The current raw format
+  pairs each response with a journal reservation, even when replies arrive out of order.
+  A reservation without a reply counts against the cap. A duplicate or unmatched reply
+  stops replay and resume.
 - `anonymize RUN OUT` writes to a new or empty directory. It removes endpoints, model IDs,
   headers, timings, raw errors and build cards. It checks for identifying strings and re-scores
   the copy. Read the retained prompts, model output and custom request fields before sharing.

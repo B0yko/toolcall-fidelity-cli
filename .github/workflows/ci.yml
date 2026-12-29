@@ -22,11 +22,13 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
-      - run: uv sync --frozen
+      - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
@@ -37,6 +39,20 @@ jobs:
           uv run python scripts/update_readme.py --check
       - name: Demo under 10 seconds
         run: timeout 10 uv run toolcall-fidelity demo
+      - name: Check the wheel outside the checkout
+        run: |
+          uv build
+          project="$PWD"
+          cd "$(mktemp -d)"
+          uv venv --python 3.12 clean
+          uv pip install --python clean/bin/python "$project"/dist/*.whl
+          source clean/bin/activate
+          uv pip check
+          toolcall-fidelity --version
+          python -I -c 'from importlib.resources import files; assert files("toolcall_fidelity").joinpath("py.typed").is_file()'
+          toolcall-fidelity prompts --list --json > prompts.json
+          toolcall-fidelity demo --json > demo.json
+          python -I -c 'import json; assert json.load(open("prompts.json"))["items"]; assert json.load(open("demo.json"))'
 
   macos:
     # Runs only once the repository is public (macOS minutes are expensive on private repos).
@@ -45,8 +61,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
-      - run: uv sync --frozen
+      - run: uv sync --locked
       - run: uv run pytest -q
